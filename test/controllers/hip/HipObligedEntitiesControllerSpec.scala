@@ -55,6 +55,8 @@ class HipObligedEntitiesControllerSpec extends SpecBase with Matchers {
     "return OK with success-wrapped payload for 1000000011" in testObligedEntitiesUtr("1000000011")
     "return OK with success-wrapped payload for 1000000012" in testObligedEntitiesUtr("1000000012")
     "return OK with success-wrapped payload for 1000000013" in testObligedEntitiesUtr("1000000013")
+    "return OK with success-wrapped payload for 1000000014" in testObligedEntitiesUtr("1000000014")
+    "return OK with success-wrapped payload for 1000000018" in testObligedEntitiesUtr("1000000018")
     "return OK with success-wrapped payload for 1000000101" in testObligedEntitiesUtr("1000000101")
     "return OK with success-wrapped payload for 1000000102" in testObligedEntitiesUtr("1000000102")
     "return OK with success-wrapped payload for 1000000103" in testObligedEntitiesUtr("1000000103")
