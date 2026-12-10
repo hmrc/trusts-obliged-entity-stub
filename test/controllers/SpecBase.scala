@@ -16,24 +16,12 @@
 
 package controllers
 
-import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito
-import org.mockito.Mockito.when
+import com.networknt.schema.{SchemaRegistry, SpecificationVersion}
+import json.Validator
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatestplus.play.guice.GuiceOneAppPerSuite
-import play.api.Application
-import play.api.inject.bind
-import play.api.inject.guice.GuiceApplicationBuilder
 import play.api.mvc.AnyContentAsEmpty
 import play.api.test.FakeRequest
-import uk.gov.hmrc.http.HeaderCarrier
-import uk.gov.hmrc.play.audit.AuditModule
-import uk.gov.hmrc.play.audit.http.connector.AuditConnector
-import uk.gov.hmrc.play.audit.http.connector.AuditResult.Success
-import uk.gov.hmrc.play.audit.model.DataEvent
-import uk.gov.hmrc.play.bootstrap.backend.filters.DefaultBackendAuditFilter
-
-import scala.concurrent.{ExecutionContext, Future}
 
 abstract class SpecBase extends AnyWordSpec with GuiceOneAppPerSuite {
 
@@ -68,18 +56,10 @@ abstract class SpecBase extends AnyWordSpec with GuiceOneAppPerSuite {
     FakeRequest("GET", url)
       .withHeaders(headers.toSeq*)
 
-  val mockAuditConnector: AuditConnector = Mockito.mock(classOf[AuditConnector])
-
-  when(mockAuditConnector.sendEvent(any[DataEvent])(any[HeaderCarrier], any[ExecutionContext]))
-    .thenReturn(Future.successful(Success))
-
-  override lazy val app: Application = GuiceApplicationBuilder()
-    .disable(classOf[AuditModule], classOf[DefaultBackendAuditFilter])
-    .configure(
-      "metrics.enabled"                       -> false,
-      "microservice.metrics.graphite.enabled" -> false
-    )
-    .overrides(bind[AuditConnector].to(mockAuditConnector))
-    .build()
+  def validatorFor(schemaPath: String): Validator = {
+    val stream = Option(getClass.getResourceAsStream(schemaPath)).getOrElse(fail(s"Missing schema: $schemaPath"))
+    try new Validator(SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_4).getSchema(stream))
+    finally stream.close()
+  }
 
 }

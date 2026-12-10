@@ -22,14 +22,13 @@ import org.scalatest.matchers.must.Matchers.*
 import play.api.libs.json.{JsValue, Json}
 import play.api.mvc.Result
 import play.api.test.Helpers.*
-import service.ValidationService
 
 import scala.concurrent.Future
 
 class IfsObligedEntitiesControllerSpec extends SpecBase {
 
   private val obligedEntitiesSchema    = "/resources/schemas/ifs/API1584_schema_1.2.0.json"
-  private val obligedEntitiesValidator = new ValidationService().get(obligedEntitiesSchema)
+  private val obligedEntitiesValidator = validatorFor(obligedEntitiesSchema)
 
   private val SUT = app.injector.instanceOf[IfsObligedEntitiesController]
 
@@ -50,6 +49,7 @@ class IfsObligedEntitiesControllerSpec extends SpecBase {
     "return OK with valid processed payload for 1000000011" in testObligedEntitiesUtr("1000000011")
     "return OK with valid processed payload for 1000000012" in testObligedEntitiesUtr("1000000012")
     "return OK with valid processed payload for 1000000013" in testObligedEntitiesUtr("1000000013")
+    "return OK with valid processed payload for 1000000018" in testObligedEntitiesUtr("1000000018")
     "return OK with valid processed payload for 1000000101" in testObligedEntitiesUtr("1000000101")
     "return OK with valid processed payload for 1000000102" in testObligedEntitiesUtr("1000000102")
     "return OK with valid processed payload for 1000000103" in testObligedEntitiesUtr("1000000103")
@@ -128,6 +128,27 @@ class IfsObligedEntitiesControllerSpec extends SpecBase {
       }
     }
 
+    "return failed validation with invalid beneficiary descriptions for 1000000014" in {
+      val resultJson = getObligedEntitiesAsJson("1000000014", UTR_TYPE, OK)
+
+      (resultJson \ "identifiers" \ "utr").as[String] mustBe "1000000014"
+      obligedEntitiesValidator.validateAgainstSchema(resultJson.toString) match {
+        case FailedValidation("Invalid Json", 0, errors) =>
+          errors.map(_.location).distinct mustBe Seq(
+            "/entities/beneficiary/unidentified/0/beneficiaryDescription",
+            "/entities/beneficiary/unidentified/1/beneficiaryDescription"
+          )
+        case other                                       => fail(s"Expected FailedValidation but got: $other")
+      }
+    }
+
+    "return the CorrelationId header from the request" in {
+      val request = createGetRequestWithHeaders(s"/trusts/obliged-entities/$UTR_TYPE/1000000001", validIfsHeaders)
+      val result  = SUT.getObligedEntity("1000000001", UTR_TYPE).apply(request)
+
+      header(CORRELATIONID_HEADER, result) mustBe validIfsHeaders.get(CORRELATIONID_HEADER)
+    }
+
     "return a FailedValidation with empty location defaulting to root path" in {
       // Create a malformed JSON that will trigger a validation error with empty location
       val malformedJson = """{"type": "not-an-object-but-a-string"}"""
@@ -156,13 +177,6 @@ class IfsObligedEntitiesControllerSpec extends SpecBase {
           (hasRootError || hasNonRootError) mustBe true
         case _                              => fail("Expected FailedValidation")
       }
-    }
-
-    "throw a RuntimeException when the schema file is missing" in {
-      val thrown = intercept[RuntimeException] {
-        new ValidationService().get("/resources/schemas/does-not-exist.json")
-      }
-      thrown.getMessage mustBe "Missing schema: /resources/schemas/does-not-exist.json"
     }
   }
 

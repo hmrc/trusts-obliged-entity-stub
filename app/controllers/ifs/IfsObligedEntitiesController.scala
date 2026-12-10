@@ -16,12 +16,12 @@
 
 package controllers.ifs
 
-import javax.inject.{Inject, Singleton}
 import play.api.mvc.*
 import uk.gov.hmrc.play.bootstrap.backend.controller.BackendController
-import utils.JsonUtils.jsonFromFile
 import utils.IfsResponse.*
+import utils.JsonUtils.jsonFromFile
 
+import javax.inject.{Inject, Singleton}
 import scala.concurrent.Future
 
 @Singleton()
