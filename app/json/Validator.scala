@@ -14,41 +14,16 @@
  * limitations under the License.
  */
 
-package service
+package json
 
-import com.fasterxml.jackson.core.JsonParser
-import com.fasterxml.jackson.databind.{JsonNode, ObjectMapper}
-import com.networknt.schema.{Error, InputFormat, Schema, SchemaRegistry, SpecificationVersion}
-import play.api.Logging
+import com.networknt.schema.{Error, InputFormat, Schema}
 import models.{FailedValidation, IfsValidationError, SuccessfulValidation, ValidationResult}
+import play.api.Logging
+import tools.jackson.core.StreamReadFeature
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
 
-import java.io.InputStream
-import scala.io.Source
 import scala.jdk.CollectionConverters.IterableHasAsScala
-import scala.util.Using
-
-class ValidationService() {
-
-  def get(schemaFile: String): Validator = {
-    val resource = resourceAsString(schemaFile)
-      .getOrElse(throw new RuntimeException("Missing schema: " + schemaFile))
-
-    val schema = SchemaRegistry
-      .withDefaultDialect(SpecificationVersion.DRAFT_4)
-      .getSchema(resource)
-
-    new Validator(schema)
-  }
-
-  private def resourceAsString(resourcePath: String): Option[String] =
-    resourceAsInputStream(resourcePath).flatMap { is =>
-      Using(Source.fromInputStream(is))(_.getLines().mkString("\n")).toOption
-    }
-
-  private def resourceAsInputStream(resourcePath: String): Option[InputStream] =
-    Option(getClass.getResourceAsStream(resourcePath))
-
-}
 
 class Validator(schema: Schema) extends Logging {
 
@@ -82,9 +57,11 @@ class Validator(schema: Schema) extends Logging {
     }
 
   private def toJsonNodeWithoutDuplicates(jsonNodeAsString: String): JsonNode = {
-    val objectMapper: ObjectMapper = new ObjectMapper()
-    objectMapper.enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
-    objectMapper.readTree(jsonNodeAsString)
+    val mapper = JsonMapper
+      .builder()
+      .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+      .build()
+    mapper.readTree(jsonNodeAsString)
   }
 
 }

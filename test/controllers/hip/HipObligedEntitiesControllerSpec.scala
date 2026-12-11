@@ -17,14 +17,13 @@
 package controllers.hip
 
 import controllers.SpecBase
-import models.SuccessfulValidation
+import models.{FailedValidation, IfsValidationError, SuccessfulValidation}
 import org.scalatest.matchers.must.Matchers.*
 import org.scalatest.matchers.should.Matchers
 import play.api.libs.json.JsValue
 import play.api.mvc.{AnyContentAsEmpty, Result}
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import service.ValidationService
 import utils.HipResponse.*
 
 import scala.concurrent.Future
@@ -34,7 +33,7 @@ class HipObligedEntitiesControllerSpec extends SpecBase with Matchers {
   private val obligedEntitiesSchema =
     "/resources/schemas/hip/ObligedEntitiesSuccessResponse_EPID1755_TRS_openapi_v0.1.7.json"
 
-  private val obligedEntitiesValidator = new ValidationService().get(obligedEntitiesSchema)
+  private val obligedEntitiesValidator = validatorFor(obligedEntitiesSchema)
 
   private val SUT = app.injector.instanceOf[HipObligedEntitiesController]
 
@@ -55,6 +54,8 @@ class HipObligedEntitiesControllerSpec extends SpecBase with Matchers {
     "return OK with success-wrapped payload for 1000000011" in testObligedEntitiesUtr("1000000011")
     "return OK with success-wrapped payload for 1000000012" in testObligedEntitiesUtr("1000000012")
     "return OK with success-wrapped payload for 1000000013" in testObligedEntitiesUtr("1000000013")
+    "return OK with success-wrapped payload for 1000000014" in testObligedEntitiesUtr("1000000014")
+    "return OK with success-wrapped payload for 1000000018" in testObligedEntitiesUtr("1000000018")
     "return OK with success-wrapped payload for 1000000101" in testObligedEntitiesUtr("1000000101")
     "return OK with success-wrapped payload for 1000000102" in testObligedEntitiesUtr("1000000102")
     "return OK with success-wrapped payload for 1000000103" in testObligedEntitiesUtr("1000000103")
@@ -86,6 +87,24 @@ class HipObligedEntitiesControllerSpec extends SpecBase with Matchers {
       val resultJson = getObligedEntitiesAsJson("1000000017", UTR_TYPE, OK)
 
       (resultJson \ "success" \ "identifiers" \ "utr").as[String] mustBe "1000000017"
+    }
+
+    "return failed validation with missing correspondence address for 1000000017" in {
+      val resultJson = getObligedEntitiesAsJson("1000000017", UTR_TYPE, OK)
+
+      obligedEntitiesValidator.validateAgainstSchema(resultJson.toString) mustBe FailedValidation(
+        "Invalid Json",
+        0,
+        Seq(IfsValidationError("required property 'correspondence' not found", "/success"))
+      )
+    }
+
+    "return the correlationid header from the request" in {
+      val result = SUT
+        .getObligedEntity("1000000001", UTR_TYPE)
+        .apply(createHipGetRequest(s"/etmp/RESTAdapter/trustsandestates/obliged-entities/$UTR_TYPE/1000000001"))
+
+      header(HIP_CORRELATION_ID, result) mustBe validHipHeaders.get(HIP_CORRELATION_ID)
     }
   }
 
@@ -127,6 +146,18 @@ class HipObligedEntitiesControllerSpec extends SpecBase with Matchers {
       status(result) must be(BAD_REQUEST)
     }
 
+    "return 400 when correlationid is not a UUID" in {
+      val result = getObligedEntitiesAsResponse((HIP_CORRELATION_ID, "XXX"))
+
+      status(result) must be(BAD_REQUEST)
+    }
+
+    "return 400 when X-Transmitting-System is invalid" in {
+      val result = getObligedEntitiesAsResponse(("X-Transmitting-System", "XXX"))
+
+      status(result) must be(BAD_REQUEST)
+    }
+
     "return 400 when X-Receipt-Date is invalid" in {
       val result = getObligedEntitiesAsResponse(("X-Receipt-Date", "21/07/2026"))
 
@@ -147,6 +178,12 @@ class HipObligedEntitiesControllerSpec extends SpecBase with Matchers {
 
     "return Bad Request for invalid id" in {
       val resultJson = getObligedEntitiesAsJson(id = "0000000400AAAAA", idType = UTR_TYPE, expectedResult = BAD_REQUEST)
+
+      resultJson mustBe jsonResponse400
+    }
+
+    "return Bad Request for invalid URN" in {
+      val resultJson = getObligedEntitiesAsJson(id = "1000000001", idType = URN_TYPE, expectedResult = BAD_REQUEST)
 
       resultJson mustBe jsonResponse400
     }
